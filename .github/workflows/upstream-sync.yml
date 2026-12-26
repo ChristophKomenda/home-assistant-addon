@@ -59,7 +59,13 @@ jobs:
                git rev-parse --verify MERGE_HEAD >/dev/null 2>&1; then
               git checkout --ours -- Readme.MD
               git add -- Readme.MD
-              git diff --cached --check
+              # Validate the local resolution; upstream formatting is reviewed in the PR.
+              git diff --cached --check -- Readme.MD
+              if ! git diff --cached --check; then
+                # Ignore formatting only; Git still rejects conflict markers.
+                git -c core.whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab diff --cached --check
+                echo '::warning::Upstream diff has whitespace errors; review before merging.'
+              fi
               git commit --no-edit
               echo '::notice::Preserved the community README; review upstream documentation in the sync PR.'
             else
