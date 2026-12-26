@@ -48,11 +48,25 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -C "$branch" origin/main
 
-          # On conflicts, fail visibly instead of overriding community changes.
+          # The fork intentionally has its own community landing page.
+          # Resolve only the known documentation conflict on the review branch.
+          # All other conflicts (including README deletion) require manual review.
           if ! git merge --no-edit upstream/main; then
-            git merge --abort || true
-            echo '::error::Upstream merge conflict. Review and sync manually; main was not changed.'
-            exit 1
+            conflicts=$(git diff --name-only --diff-filter=U)
+            if [[ "$conflicts" == 'Readme.MD' ]] &&
+               git cat-file -e ':2:Readme.MD' &&
+               git cat-file -e ':3:Readme.MD' &&
+               git rev-parse --verify MERGE_HEAD >/dev/null 2>&1; then
+              git checkout --ours -- Readme.MD
+              git add -- Readme.MD
+              git diff --cached --check
+              git commit --no-edit
+              echo '::notice::Preserved the community README; review upstream documentation in the sync PR.'
+            else
+              git merge --abort || true
+              echo '::error::Upstream merge conflict. Review and sync manually; main was not changed.'
+              exit 1
+            fi
           fi
 
           # Keep the bot-owned sync branch current; never force-push main.
@@ -66,5 +80,5 @@ jobs:
               --base main \
               --head "$branch" \
               --title 'chore: review new SunFounder upstream changes' \
-              --body $'## Summary\n\nThis automated PR proposes the latest commits from `sunfounder/home-assistant-addon` for manual review. **It is not automatically merged.**\n\n## Before merging\n\n- [ ] Review changes to original SunFounder add-ons and workflows.\n- [ ] Preserve community repository branding, `repository.json`, and the IR receiver add-on.\n- [ ] Run the IR unit tests and check HAOS installation instructions.\n- [ ] Confirm no unexpected permissions or hardware access changes.\n\nA failed scheduled workflow may indicate a merge conflict or insufficient GitHub Actions permissions.'
+              --body $'## Summary\n\nThis automated PR proposes the latest commits from `sunfounder/home-assistant-addon` for manual review. **It is not automatically merged.**\n\n## Before merging\n\n- [ ] Review changes to original SunFounder add-ons and workflows.\n- [ ] Preserve community repository branding, `repository.json`, and the IR receiver add-on. The fork landing page is retained if it conflicts; review upstream README changes separately.\n- [ ] Run the IR unit tests and check HAOS installation instructions.\n- [ ] Confirm no unexpected permissions or hardware access changes.\n\nA failed scheduled workflow may indicate a merge conflict or insufficient GitHub Actions permissions.'
           fi
